@@ -39,6 +39,54 @@
 </div>
 
 <script>
+    // --- 0. AUDIO DECODE HARDENING ---
+    // Unity decodes its sound clips with decodeAudioData(data, onSuccess, onError). Browsers ALSO return a
+    // promise from that call, and when a decode fails that promise rejects with nobody listening. Unity's
+    // global handler treats any unhandled rejection as fatal and shows the "An error occurred running the
+    // Unity content ... EncodingError: Unable to decode audio data" alert, even though Unity itself already
+    // handles the failure (it just logs it and leaves that clip silent).
+    // This wrapper (1) retries a failed decode twice with a fresh copy of the bytes, since decodes can fail
+    // transiently on phones under memory pressure, and (2) never leaves a rejected promise unhandled.
+    (function () {
+        var AC = window.BaseAudioContext || window.AudioContext;
+        if (!AC || !AC.prototype.decodeAudioData) return;
+
+        // Only wrap when the browser supports the promise form of decodeAudioData.
+        var promiseForm = false;
+        try {
+            var Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+            var probe = new Offline(1, 1, 44100).decodeAudioData(new ArrayBuffer(0));
+            if (probe && typeof probe.catch === "function") { probe.catch(function () {}); promiseForm = true; }
+        } catch (e) {}
+        if (!promiseForm) return;
+
+        var nativeDecode = AC.prototype.decodeAudioData;
+        AC.prototype.decodeAudioData = function (data, onOk, onFail) {
+            // Promise-style callers keep the native behaviour untouched.
+            if (typeof onOk !== "function" && typeof onFail !== "function") {
+                return nativeDecode.apply(this, arguments);
+            }
+            var ctx = this, spare = null;
+            try { if (data instanceof ArrayBuffer) spare = data.slice(0); } catch (e) {}
+
+            function attempt(buf, retriesLeft) {
+                return nativeDecode.call(ctx, buf).then(function (decoded) {
+                    try { if (onOk) onOk(decoded); } catch (e) { console.error(e); }
+                    return decoded;
+                }, function (err) {
+                    if (retriesLeft > 0 && spare) {
+                        return new Promise(function (r) { setTimeout(r, 150); }).then(function () {
+                            return attempt(spare.slice(0), retriesLeft - 1);
+                        });
+                    }
+                    console.warn("Audio clip could not be decoded and will stay silent:", err);
+                    try { if (onFail) onFail(err); } catch (e) { console.error(e); }
+                });
+            }
+            return attempt(data, 2);
+        };
+    })();
+
     // --- 1. GLOBAL DEĞİŞKENLER (UNITY'NİN ARADIĞI KRİTİK ALANLAR) ---
     const NO_DATA = 'no data';
     
@@ -106,7 +154,16 @@
         streamingAssetsUrl: "StreamingAssets",
         companyName: "DefaultCompany",
         productName: "CloneDuneDEV",
-        productVersion: "1.0"
+        productVersion: "1.0",
+        // A clip that fails to decode is not fatal: Unity logs it and carries on without that sound.
+        // Returning true tells the Unity loader the error is handled, so it skips its alert().
+        errorHandler: function (message) {
+            if (/decode audio data|EncodingError/i.test(String(message))) {
+                console.warn("Ignoring non-fatal audio error:", message);
+                return true;
+            }
+            return false;
+        }
     };
 
     const container = document.querySelector("#unity-container");
@@ -123,60 +180,125 @@
     loadingCover.style.background = "url('Images/background.jpg') center / cover";
     loadingCover.style.display = "";
 
-    // --- 5. WASM BİRLEŞTİRME (6 PARÇA) ---
-    function loadAndMergeFiles(files, callback) {
-        var mergedBlob = [];
-        var loadNextFile = function(index) {
-            if (index < files.length) {
-                var file = files[index];
-                var xhr = new XMLHttpRequest();
-                xhr.open('GET', buildUrl + "/" + file, true);
-                xhr.responseType = 'arraybuffer';
-                xhr.onload = function() {
-                    if (this.status === 200) {
-                        mergedBlob.push(new Uint8Array(this.response));
-                        loadNextFile(index + 1);
-                    } else {
-                        LogStyledMessage("Parça yüklenemedi: " + file);
-                        loadNextFile(index + 1);
-                    }
-                };
-                xhr.send();
-            } else {
-                var blob = new Blob(mergedBlob);
-                callback(blob);
-            }
-        };
-        loadNextFile(0);
-    }
-
+    // --- 5. WASM PARTS (6 pieces, ~47 MB) ---
+    // The wasm is stored as six pieces and joined in the browser. The old code skipped any piece that came
+    // back with an error status and never handled a network failure, so one dropped request on a phone
+    // connection gave a broken wasm or an endless loading screen until the page was refreshed again.
+    // Now every piece is retried with backoff, checked, and a clear error + retry button is shown if the
+    // download still fails.
+    // NOTE: despite the ".br" names these files are NOT Brotli-compressed (they start with the raw "\0asm"
+    // magic), so they are joined as-is.
     var wasmParts = [
         "Dune.wasm.br.part1", "Dune.wasm.br.part2", "Dune.wasm.br.part3",
         "Dune.wasm.br.part4", "Dune.wasm.br.part5", "Dune.wasm.br.part6"
     ];
 
-    // --- 6. UNITY'Yİ ZORLA BAŞLAT ---
+    function fetchPart(name) {
+        var url = buildUrl + "/" + name;
+        var attempt = 0, maxAttempts = 5;
+        function once() {
+            attempt++;
+            var ctrl = new AbortController();
+            var timer = setTimeout(function () { ctrl.abort(); }, 120000);
+            return fetch(url, { signal: ctrl.signal, cache: attempt > 1 ? "reload" : "default" })
+                .then(function (res) {
+                    if (!res.ok) throw new Error("HTTP " + res.status);
+                    if (/text\/html/i.test(res.headers.get("content-type") || "")) {
+                        throw new Error("got a web page instead of the file");
+                    }
+                    return res.blob();
+                })
+                .then(function (blob) {
+                    clearTimeout(timer);
+                    if (!blob.size) throw new Error("empty response");
+                    return blob;
+                })
+                .catch(function (err) {
+                    clearTimeout(timer);
+                    if (attempt >= maxAttempts) throw new Error(name + ": " + err.message);
+                    LogStyledMessage("Retrying " + name + " (" + attempt + "/" + (maxAttempts - 1) + "): " + err.message);
+                    return new Promise(function (r) { setTimeout(r, 400 * Math.pow(2, attempt - 1)); }).then(once);
+                });
+        }
+        return once();
+    }
+
+    // Download up to 3 pieces at once, keep them in order.
+    function loadWasmParts(onProgress) {
+        return new Promise(function (resolve, reject) {
+            var results = new Array(wasmParts.length), next = 0, done = 0, failed = false;
+            function worker() {
+                if (failed || next >= wasmParts.length) return;
+                var i = next++;
+                fetchPart(wasmParts[i]).then(function (blob) {
+                    results[i] = blob;
+                    done++;
+                    onProgress(done / wasmParts.length);
+                    if (done === wasmParts.length) resolve(results); else worker();
+                }, function (err) { failed = true; reject(err); });
+            }
+            for (var k = 0; k < Math.min(3, wasmParts.length); k++) worker();
+        });
+    }
+
+    // A wasm file always starts with 00 61 73 6D; anything else means a bad download.
+    function verifyWasm(blobs) {
+        return blobs[0].slice(0, 4).arrayBuffer().then(function (buf) {
+            var b = new Uint8Array(buf);
+            if (!(b[0] === 0x00 && b[1] === 0x61 && b[2] === 0x73 && b[3] === 0x6d)) {
+                throw new Error("downloaded game code is not valid");
+            }
+            return blobs;
+        });
+    }
+
+    function showLoadError(message) {
+        console.error("Dune Dash failed to load:", message);
+        if (document.querySelector("#load-error")) return;
+        spinner.style.display = "none";
+        var box = document.createElement("div");
+        box.id = "load-error";
+        box.style.cssText = "position:absolute;left:50%;bottom:12%;transform:translateX(-50%);width:min(420px,90%);" +
+            "padding:14px 16px;border-radius:10px;background:rgba(0,0,0,.8);color:#fff;font:15px/1.4 sans-serif;text-align:center;";
+        box.textContent = "The game could not finish loading. Check your connection and try again. ";
+        var btn = document.createElement("button");
+        btn.textContent = "Try again";
+        btn.style.cssText = "display:block;margin:10px auto 0;padding:8px 18px;border:0;border-radius:6px;font:inherit;cursor:pointer;";
+        btn.onclick = function () { location.reload(); };
+        box.appendChild(btn);
+        loadingCover.appendChild(box);
+        loadingCover.style.display = "";
+    }
+
+    // --- 6. START UNITY ---
     const script = document.createElement("script");
     script.src = loaderUrl;
+    script.onerror = () => showLoadError("could not download " + loaderUrl);
     script.onload = () => {
-        loadAndMergeFiles(wasmParts, function(blob) {
-            config.codeUrl = URL.createObjectURL(blob);
-            
-            createUnityInstance(canvas, config, (progress) => {
+        // Loading bar: 0-50% = downloading the wasm pieces, 50-100% = Unity start-up.
+        loadWasmParts((fraction) => {
+            progressBarEmpty.style.display = "";
+            progressBarFull.style.width = (5 + 45 * fraction) + "%";
+        })
+        .then(verifyWasm)
+        .then((blobs) => {
+            // The application/wasm type lets the browser compile while streaming (faster, less memory on phones).
+            config.codeUrl = URL.createObjectURL(new Blob(blobs, { type: "application/wasm" }));
+            return createUnityInstance(canvas, config, (progress) => {
                 spinner.style.display = "none";
                 progressBarEmpty.style.display = "";
-                progressBarFull.style.width = (100 * Math.max(progress, 0.05)) + "%";
-            }).then((unityInstance) => {
-                ygGameInstance = unityInstance;
-                loadingCover.style.display = "none";
-                LogStyledMessage("Unity hazır, Fake SDK moduna geçiliyor.");
-                
-                // Unity'ye SDK verilerini hemen tanıt
-                InitFakeYSDK();
-            }).catch((message) => {
-                console.error(message);
+                progressBarFull.style.width = (50 + 50 * Math.max(progress, 0)) + "%";
             });
-        });
+        })
+        .then((unityInstance) => {
+            ygGameInstance = unityInstance;
+            loadingCover.style.display = "none";
+            LogStyledMessage("Unity hazır, Fake SDK moduna geçiliyor.");
+
+            // Unity'ye SDK verilerini hemen tanıt
+            InitFakeYSDK();
+        })
+        .catch((err) => showLoadError(err && err.message ? err.message : String(err)));
     };
     document.body.appendChild(script);
 
@@ -366,5 +488,4 @@
 
 
 ]]&gt;</content>
-</moduleprefs></module><script src="Build/Dune.loader.js"></script>
-<script src="Build/Dune.framework.js"></script></body></html>
+</moduleprefs></module></body></html>
