@@ -131,17 +131,6 @@ const installGame = games.find((g) => g.slug === slug);
                     <span class="visually-hidden">Download .swf</span>
                   </a>
                 )}
-                <button
-                  class="link-game p-0"
-                  id="fullScreenBtn"
-                  aria-label="Enter fullscreen mode"
-                  data-bs-toggle="tooltip"
-                  data-bs-placement="bottom"
-                  data-bs-title="Fullscreen"
-                >
-                  <i class="bi bi-fullscreen" aria-hidden="true"></i>
-                  <span class="visually-hidden">Fullscreen</span>
-                </button>
                 {installGame && (
                   <button
                     class="link-game p-0"
@@ -157,6 +146,17 @@ const installGame = games.find((g) => g.slug === slug);
                     <span class="visually-hidden">Install app</span>
                   </button>
                 )}
+                <button
+                  class="link-game p-0"
+                  id="fullScreenBtn"
+                  aria-label="Enter fullscreen mode"
+                  data-bs-toggle="tooltip"
+                  data-bs-placement="bottom"
+                  data-bs-title="Fullscreen"
+                >
+                  <i class="bi bi-fullscreen" aria-hidden="true"></i>
+                  <span class="visually-hidden">Fullscreen</span>
+                </button>
               </div>
             </div>
 
