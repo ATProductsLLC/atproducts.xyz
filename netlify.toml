@@ -11,6 +11,18 @@
   to = "/games/pvz/:splat"
   status = 200
 
+# Mirrors the /pvz/* rule above for the installable launcher at /play/pvz/.
+[[redirects]]
+  from = "/play/pvz/*"
+  to = "/games/pvz/:splat"
+  status = 200
+
+# Chrome's navigator.install() rejects manifests without a JSON content type.
+[[headers]]
+  for = "/manifests/*"
+  [headers.values]
+    Content-Type = "application/manifest+json"
+
 [[headers]]
   for = "/*"
   [headers.values]

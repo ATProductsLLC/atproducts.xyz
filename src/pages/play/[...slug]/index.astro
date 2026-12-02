@@ -1,0 +1,85 @@
+---
+// Launcher for Flash and ROM games: a SWF or ROM can't carry a manifest, so the
+// installed app opens this page instead. PWA tags (manifest, Apple tags and
+// pwa.js) are injected at build time by src/integrations/pwa.ts.
+import { games } from '../../../data/games';
+
+export function getStaticPaths() {
+  return games
+    .filter((g) => g.type !== 'html')
+    .map((g) => ({ params: { slug: g.slug }, props: { game: g } }));
+}
+
+const { game } = Astro.props;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no"
+    />
+    <meta name="robots" content="noindex" />
+    <title>{game.title}</title>
+    <style is:inline>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #000;
+        overflow: hidden;
+        overscroll-behavior: none;
+      }
+      #full-screen {
+        position: fixed;
+        inset: 0;
+      }
+      #full-screen > object,
+      ruffle-object {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="full-screen">
+      {game.type === 'flash' && (
+        <object data={game.path} type="application/x-shockwave-flash" width="100%" height="100%">
+          <param name="allowScriptAccess" value="sameDomain" />
+          <param name="allowFullScreen" value="true" />
+          <param name="wmode" value="direct" />
+          Flash content requires Ruffle. If you see this, Ruffle did not initialize.
+        </object>
+      )}
+    </div>
+
+    {game.type === 'flash' && (
+      <Fragment>
+        <script is:inline>
+          // Black bars instead of stretching; the stage keeps its aspect ratio.
+          window.RufflePlayer = { config: { letterbox: 'on' } };
+        </script>
+        <script is:inline src="/scripts/ruffle/ruffle.js"></script>
+      </Fragment>
+    )}
+
+    {game.type === 'rom' && (
+      <Fragment>
+        <script
+          is:inline
+          define:vars={{ core: game.core, url: game.path }}
+        >
+          window.EJS_player = '#full-screen';
+          window.EJS_core = core;
+          window.EJS_gameUrl = url;
+          window.EJS_pathtodata = '/scripts/emulatorjs/data/';
+          window.EJS_lightgun = false;
+        </script>
+        <script is:inline src="/scripts/emulatorjs/data/loader.js"></script>
+      </Fragment>
+    )}
+  </body>
+</html>

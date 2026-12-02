@@ -1,5 +1,12 @@
 ---
 const { title, link, author, authorlink, scrolling, ruffle, emulator, emulatorsource, warning } = Astro.props;
+
+import { games } from "../data/games";
+import { manifestUrl, startUrl } from "../lib/pwa";
+
+// Pages live at /<slug>/, so the URL identifies the game for its install button.
+const slug = Astro.url.pathname.replace(/^\/+|\/+$/g, "");
+const installGame = games.find((g) => g.slug === slug);
 ---
 
 <div class="d-lg-grid vh-100 main-table">
@@ -135,6 +142,21 @@ const { title, link, author, authorlink, scrolling, ruffle, emulator, emulatorso
                   <i class="bi bi-fullscreen" aria-hidden="true"></i>
                   <span class="visually-hidden">Fullscreen</span>
                 </button>
+                {installGame && (
+                  <button
+                    class="link-game p-0"
+                    id="installBtn"
+                    aria-label="Install app"
+                    data-manifest={manifestUrl(installGame)}
+                    data-start={startUrl(installGame)}
+                    data-bs-toggle="tooltip"
+                    data-bs-placement="bottom"
+                    data-bs-title="Install app"
+                  >
+                    <i class="bi bi-plus-square" aria-hidden="true"></i>
+                    <span class="visually-hidden">Install app</span>
+                  </button>
+                )}
               </div>
             </div>
 

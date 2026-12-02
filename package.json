@@ -9,7 +9,10 @@
     "start": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "astro": "astro"
+    "astro": "astro",
+    "icons": "node scripts/build-icons.mjs",
+    "check:pwa": "node scripts/check-pwa.mjs",
+    "icons:sheet": "node scripts/build-icons.mjs --sheet icon-sheet.png"
   },
   "dependencies": {
     "@astrojs/react": "^7.1.9",
@@ -30,7 +33,8 @@
   },
   "devDependencies": {
     "@types/jquery": "^4.0.1",
-    "glob": "^13.0.0"
+    "glob": "^13.0.0",
+    "sharp": "^0.35.5"
   },
   "allowScripts": {
     "esbuild@0.28.1": true,
