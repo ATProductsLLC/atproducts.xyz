@@ -212,4 +212,5 @@ export const games: Game[] = [
   { slug: "wbwwb", title: "We Become What We Behold", type: "html", path: "/games/wbwwb/index.html" },
   { slug: "windowsrg", title: "Windows RG", type: "flash", path: "/games/windowsreallygoodedition.swf" },
   { slug: "windowsxp", title: "Windows XP Version 19.914", type: "flash", path: "/games/windowsxpversion19914.swf" },
+  { slug: "builda170team", title: "Build a 17-0 Team", type: "html", path: "/games/build-a-17-0-team.html" },
 ];
