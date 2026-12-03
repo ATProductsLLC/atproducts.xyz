@@ -7,7 +7,7 @@
 import sharp from 'sharp';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > -1 ? process.argv[i + 1] : d; };
 const dist = arg('dist', 'dist');
@@ -47,7 +47,7 @@ for (const g of games) {
 // is missing from it would silently get no sidebar link, no manifest and no icon.
 {
   const { readdirSync } = await import('node:fs');
-  const pages = new Set(readdirSync('src/pages', { recursive: true }).filter((f) => f.endsWith('.astro')).map((f) => f.replace(/\.astro$/, '')).filter((f) => !['index', '404'].includes(f) && !f.startsWith('play/') && readFileSync(join('src/pages', f + '.astro'), 'utf8').includes('<GamePage')));
+  const pages = new Set(readdirSync('src/pages', { recursive: true }).filter((f) => f.endsWith('.astro')).map((f) => f.split(sep).join('/').replace(/\.astro$/, '')).filter((f) => !['index', '404'].includes(f) && !f.startsWith('play/') && readFileSync(join('src/pages', f + '.astro'), 'utf8').includes('<GamePage')));
   for (const p of pages) if (!bySlug.has(p)) err(p, 'has a game page but no entry in src/data/games.ts (no sidebar link, manifest or icon)');
   for (const g of games) if (!pages.has(g.slug)) err(g.slug, 'is in games.ts but has no game page in src/pages');
 }
@@ -151,6 +151,31 @@ else {
   if (!/manifest-src[^;]*'self'/.test(csp) && !/default-src[^;]*'self'/.test(csp)) warn('netlify.toml', "CSP does not allow manifest-src 'self'");
   if (!/wasm-unsafe-eval|unsafe-eval/.test(scriptSrc)) warn('netlify.toml', 'CSP script-src allows neither wasm-unsafe-eval nor unsafe-eval (Ruffle and EmulatorJS need WebAssembly)');
   if (!/blob:/.test(scriptSrc)) warn('netlify.toml', 'CSP script-src lacks blob: (emulator workers)');
+}
+
+// ---- offline play (Phase 4) ----
+{
+  const idxPath = join(dist, 'offline/index.json');
+  if (!existsSync(idxPath)) err('offline', 'dist/offline/index.json missing (offline step did not run)');
+  else {
+    const idx = JSON.parse(readFileSync(idxPath, 'utf8'));
+    const swPath = join(dist, 'sw.js');
+    if (!existsSync(swPath)) err('offline', 'sw.js missing from the build');
+    else if (readFileSync(swPath, 'utf8').includes('__BUILD_ID__')) err('offline', 'sw.js build id was not stamped');
+    let saveable = 0;
+    for (const g of games) {
+      const e = idx.games[g.slug];
+      if (!e) { err(g.slug, 'no entry in offline/index.json'); continue; }
+      if (!e.eligible) { if (!e.reason) err(g.slug, 'not saveable offline and no reason given'); continue; }
+      saveable++;
+      const mp = join(dist, 'offline', `${g.slug}.json`);
+      if (!existsSync(mp)) { err(g.slug, 'offline file list missing'); continue; }
+      const m = JSON.parse(readFileSync(mp, 'utf8'));
+      const gone = m.paths.filter((p) => !p.endsWith('/') && !existsSync(join(dist, decodeURIComponent(p))));
+      if (gone.length) err(g.slug, `saved-offline file missing from build: ${gone[0]}${gone.length > 1 ? ` (+${gone.length - 1} more)` : ''}`);
+    }
+    console.log(`offline: ${saveable} of ${games.length} games can be saved; shared engine version ${idx.shared.version}`);
+  }
 }
 
 // ---- report ----

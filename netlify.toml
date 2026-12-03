@@ -23,6 +23,18 @@
   [headers.values]
     Content-Type = "application/manifest+json"
 
+# Offline play: the worker is re-checked on every visit so new builds take effect; the file lists too.
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+    Service-Worker-Allowed = "/"
+
+[[headers]]
+  for = "/offline/*"
+  [headers.values]
+    Cache-Control = "no-cache"
+
 [[headers]]
   for = "/*"
   [headers.values]

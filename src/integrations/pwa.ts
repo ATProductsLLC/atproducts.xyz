@@ -5,6 +5,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { games } from '../data/games';
+// @ts-expect-error plain JS module
+import { buildOffline } from '../../scripts/offline-build.mjs';
 // Static on purpose: this file is loaded by Vite's module runner, which is already
 // closed by the time build hooks run, so a dynamic import() inside a hook fails.
 // @ts-expect-error plain JS module
@@ -65,6 +67,8 @@ export default function pwa(): AstroIntegration {
           writeFileSync(page, injectTags(buf.toString('latin1'), g, hasIcons), 'latin1');
           injected++;
         }
+
+        const offline = buildOffline({ games, outDir: out, log: logger });
 
         logger.info(`wrote ${games.length} manifests, injected PWA tags into ${injected} pages`);
         if (errors.length) throw new Error('PWA build check failed:\n  ' + errors.join('\n  '));

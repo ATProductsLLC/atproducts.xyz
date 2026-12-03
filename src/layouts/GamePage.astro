@@ -146,6 +146,21 @@ const installGame = games.find((g) => g.slug === slug);
                     <span class="visually-hidden">Install app</span>
                   </button>
                 )}
+                {installGame && (
+                  <button
+                    class="link-game p-0"
+                    id="offlineBtn"
+                    data-slug={installGame.slug}
+                    style="display:none"
+                    aria-label="Save offline"
+                    data-bs-toggle="tooltip"
+                    data-bs-placement="bottom"
+                    data-bs-title="Save offline"
+                  >
+                    <i class="bi bi-cloud-arrow-down" aria-hidden="true"></i>
+                    <span class="visually-hidden">Save offline</span>
+                  </button>
+                )}
                 <button
                   class="link-game p-0"
                   id="fullScreenBtn"
