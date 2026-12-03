@@ -1928,7 +1928,7 @@ function avatar(p,size){
   if(p.unit)return badge(p.team,size);
   const t=ENT[p.team],url=PHOTOS.players[p.name];
   if(p.role==='COACH'&&!url){const f=lum(t.c)>.62?'#111':'#fff';return `<span class="av" style="--s:${size}px;background:${t.c};border-color:${t.c2}" title="Head coach"><svg viewBox="0 0 40 40" width="100%" height="100%" aria-hidden="true"><path d="M5 41c0-10 6-15 15-15s15 5 15 15z" fill="${f}" opacity=".9"/><circle cx="20" cy="16" r="7" fill="${f}"/><path d="M12 14.5a8 8 0 0116 0z" fill="${t.c2}"/><path d="M19 13.5h12v2.2H19z" fill="${t.c2}"/><path d="M12.5 17v3.5a2 2 0 002 2h2" fill="none" stroke="${t.c2}" stroke-width="1.6" stroke-linecap="round"/></svg></span>`}
-  return `<span class="av" style="--s:${size}px;background:${t.c};border-color:${t.c2};color:${lum(t.c)>.62?'#111':'#fff'}">${esc(initials(p.name))}${url?`<img src="${esc(url)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">`:''}</span>`;
+  return `<span class="av" style="--s:${size}px;background:${t.c};border-color:${t.c2};color:${lum(t.c)>.62?'#111':'#fff'}">${esc(initials(p.name))}${url?`<img src="${esc(url)}" alt="" crossorigin="anonymous" referrerpolicy="no-referrer" onerror="this.remove()">`:''}</span>`;
 }
 function yearBadge(y,size){
   if(!y)return `<span class="badge q cond" style="--s:${size||40}px">?</span>`;
@@ -1937,7 +1937,7 @@ function yearBadge(y,size){
 function badge(abbr,size){
   if(!abbr)return `<span class="badge q" style="--s:${size||40}px">?</span>`;
   const t=ENT[abbr],logo=PHOTOS.teams[t.f];
-  if(logo)return `<span class="av logo" style="--s:${size||40}px;background:#fff;border-color:${t.c}" title="${t.f}">${t.f}<img src="${esc(logo)}" alt="" referrerpolicy="no-referrer" onerror="var p=this.parentNode;p.classList.remove('logo');p.style.background='${t.c}';p.style.borderColor='${t.c2}';p.style.color='${lum(t.c)>.62?'#111':'#fff'}';this.remove()"></span>`;
+  if(logo)return `<span class="av logo" style="--s:${size||40}px;background:#fff;border-color:${t.c}" title="${t.f}">${t.f}<img src="${esc(logo)}" alt="" crossorigin="anonymous" referrerpolicy="no-referrer" onerror="var p=this.parentNode;p.classList.remove('logo');p.style.background='${t.c}';p.style.borderColor='${t.c2}';p.style.color='${lum(t.c)>.62?'#111':'#fff'}';this.remove()"></span>`;
   return `<span class="badge" style="--s:${size||40}px;background:${t.c};border-color:${t.c2};color:${lum(t.c)>.62?'#111':'#fff'}">${t.f}</span>`;
 }
 
